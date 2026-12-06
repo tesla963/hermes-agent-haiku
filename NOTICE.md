@@ -1,36 +1,36 @@
-# Aviso sobre terceros
+# Third-party notice
 
-Este repositorio documenta una instalación de software de terceros. Nada de lo siguiente se
-reclama como propio.
+This repository documents the installation of third-party software. Nothing below is claimed as
+our own.
 
 ## Hermes Agent
 
-Propiedad de **Nous Research**. Su código y su licencia están en
-<https://github.com/NousResearch/hermes-agent>. Aquí solo se documenta cómo compilarlo e
-instalarlo en Haiku; no se redistribuye su código.
+Property of **Nous Research**. Its code and license are at
+<https://github.com/NousResearch/hermes-agent>. This repository only documents how to compile and
+install it on Haiku; it does not redistribute its code.
 
 ## Haiku OS
 
-Sistema operativo libre bajo licencia MIT, mantenido por **Haiku, Inc.** y su comunidad:
+A free operating system under the MIT license, maintained by **Haiku, Inc.** and its community:
 <https://www.haiku-os.org/>.
 
-## Patchset de psutil
+## psutil patchset
 
-Los parches que permiten compilar `psutil` en Haiku pertenecen al proyecto **HaikuPorts**:
+The patches that make `psutil` build on Haiku belong to the **HaikuPorts** project:
 
-- Repositorio: <https://github.com/haikuports/haikuports>
-- Ruta: `dev-python/psutil/patches/psutil-6.0.0.patchset`
-- Autor del port preliminar: **François Revol** (*«WIP: preliminary Haiku port»*)
+- Repository: <https://github.com/haikuports/haikuports>
+- Path: `dev-python/psutil/patches/psutil-6.0.0.patchset`
+- Original preliminary port author: **François Revol** (*"WIP: preliminary Haiku port"*)
 
-Este repositorio **no incluye** el patchset: lo descarga desde HaikuPorts y conserva su licencia
-original.
+This repository **does not include** the patchset: it downloads it from HaikuPorts and keeps its
+original license.
 
-## Paquetes de Python
+## Python packages
 
-Cada paquete instalado (`pydantic`, `psutil`, `cryptography`, `openai`, etc.) conserva la
-licencia de su proyecto. Este repositorio no los redistribuye: solo indica versiones y comandos.
+Every installed package (`pydantic`, `psutil`, `cryptography`, `openai`, and so on) keeps its own
+project license. This repository does not redistribute them: it only lists versions and commands.
 
-## Marcas
+## Trademarks
 
-ThinkPad, Haiku, Python, Rust y las demás marcas mencionadas pertenecen a sus respectivos
-titulares. Se nombran con fines descriptivos y técnicos.
+ThinkPad, Haiku, Python, Rust and any other marks mentioned belong to their respective owners.
+They are named for descriptive and technical purposes.

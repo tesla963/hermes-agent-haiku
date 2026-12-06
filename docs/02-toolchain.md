@@ -1,62 +1,60 @@
-# 02 · Toolchain nativo
+# 02 · Native toolchain
 
-Haiku R1/beta6 trae Python 3.14 y OpenSSH, pero **no** trae `pip`, ni `gcc`, ni Rust, ni
-`pkg-config` funcional. Hermes necesita compilar tres módulos nativos, así que el toolchain es
-obligatorio.
+Haiku R1/beta6 ships Python 3.14 and OpenSSH, but it does **not** ship `pip`, `gcc`, Rust, or a
+working `pkg-config`. Hermes needs to build three native modules, so the toolchain is mandatory.
 
 ```sh
 pkgman install -y rust_bin gcc make setuptools_python3.14 haiku_devel
 ```
 
-Eso instala todo lo demás por dependencia: `binutils 2.46.1`, `gmp`, `mpfr`, `mpc`,
+That pulls in everything else as a dependency: `binutils 2.46.1`, `gmp`, `mpfr`, `mpc`,
 `gcc_syslibs`, `makefile_engine`.
 
-## Trampa nº1: `pkgman` se queda colgado en `Applying changes`
+## Trap #1: `pkgman` hangs at `Applying changes`
 
-**Síntoma.** El comando imprime:
+**Symptom.** The command prints:
 
 ```
-[system] Applying changes ...
+[system]  Applying changes ...
 ```
 
-y ahí se queda para siempre. No hay error, no hay timeout, el paquete nunca se activa.
+and stays there forever. No error, no timeout, the package is never activated.
 
-**Causa.** Falta el directorio donde el `package_daemon` guarda el estado del volumen de
-usuario:
+**Cause.** The directory where the `package_daemon` keeps user volume state is missing:
 
 ```
 Failed to open packages activation file
 ```
 
-**Arreglo.**
+**Fix.**
 
 ```sh
 mkdir -p /boot/home/config/packages/administrative
 ```
 
-Y vuelve a lanzar el `pkgman install`.
+Then run the `pkgman install` again.
 
-## Trampa nº2: el `.hpkg` está ahí pero desactivado
+## Trap #2: the `.hpkg` is there but deactivated
 
-**Síntoma.** `pkgman install X` responde:
+**Symptom.** `pkgman install X` answers:
 
 ```
 The to be activated package 'X.hpkg' does already exist
 ```
 
-o se cuelga otra vez en `Applying changes`.
+or hangs again at `Applying changes`.
 
-**Diagnóstico.** El archivo existe en `/boot/system/packages`, pero **no** figura en la lista de
-paquetes activados:
+**Diagnosis.** The file exists in `/boot/system/packages`, but it is **not** listed among the
+activated packages:
 
 ```sh
 ls /boot/system/packages | grep X
 grep X /boot/system/packages/administrative/activated-packages
 ```
 
-**Arreglo.** Hay que sacar ese `.hpkg` de `/boot/system/packages` y reinstalar. Y hay una
-segunda regla que se aprendió a golpes: **instalar de uno en uno**. Instalar varios paquetes en
-una sola transacción vuelve a colgarse.
+**Fix.** That `.hpkg` has to be removed from `/boot/system/packages` and the package reinstalled.
+And there is a second rule learned the hard way: **install one at a time**. Installing several
+packages in a single transaction hangs again.
 
 ```sh
 pkgman install -y binutils
@@ -64,66 +62,67 @@ pkgman install -y mpc
 pkgman install -y gcc
 ```
 
-## Trampa nº3: `haiku_devel` exige reiniciar
+## Trap #3: `haiku_devel` requires a reboot
 
-`haiku_devel` trae los objetos de arranque que gcc necesita para enlazar (`crti.o`,
-`start_dyn.o`, `init_term_dyn.o`). Sin ellos, cualquier compilación termina en:
+`haiku_devel` provides the startup objects gcc needs in order to link (`crti.o`, `start_dyn.o`,
+`init_term_dyn.o`). Without them, any build ends with:
 
 ```
 cannot find crti.o
 ```
 
-Al instalarlo, `pkgman` avisa: **`A reboot is necessary`**. No es opcional. Y hay un detalle:
-`haiku_devel` arrastra la actualización del paquete base `haiku` de `hrev59866+79` a
-`+101`, así que después del reinicio `uname -a` cambia.
+When you install it, `pkgman` warns: **`A reboot is necessary`**. It is not optional. There is also
+a detail: `haiku_devel` pulls the base `haiku` package from `hrev59866+79` up to `+101`, so after
+the reboot `uname -a` changes.
 
-El reinicio correcto es:
+The correct reboot command is:
 
 ```sh
 shutdown -r -q
 ```
 
-`shutdown -r now` imprime el *usage* y **no reinicia**. Es fácil quedarse esperando un reinicio
-que nunca ocurre.
+`shutdown -r now` prints the usage message and **does not reboot**. It is easy to sit waiting for
+a reboot that never happens.
 
-## pip: no hay paquete, se genera
+## pip: there is no package, you generate it
 
-HaikuPorts no empaqueta `pip` para Python 3.14. Se crea con `ensurepip`, que trae setuptools y
-pip embebidos:
+HaikuPorts does not package `pip` for Python 3.14. `ensurepip` creates it, since it carries pip and
+setuptools embedded:
 
 ```sh
 python3 -m ensurepip
-# → pip 26.2.1 sobre Python 3.14.7
+# → pip 26.2.1 on Python 3.14.7
 ```
 
-Verifica:
+Verify:
 
 ```sh
 python3 -m pip -V
 ```
 
-## Verificación obligatoria del compilador
+## Mandatory compiler verification
 
-No confíes en que `pkgman` dijo que sí. Compila y **ejecuta** algo:
+Do not trust that `pkgman` said yes. Compile and **run** something:
 
 ```sh
 printf 'int main(){return 7;}\n' > /boot/home/t.c
 gcc /boot/home/t.c -o /boot/home/t && /boot/home/t; echo $?
 ```
 
-Debe imprimir **7**. Si imprime `cannot find crti.o`, falta `haiku_devel` o el reinicio.
+It must print **7**. If it prints `cannot find crti.o`, you are missing `haiku_devel` or the
+reboot.
 
-## Toolchain que queda disponible
+## Toolchain left available
 
-| Herramienta | Versión verificada |
+| Tool | Verified version |
 |---|---|
 | `gcc` | 15.3.0 (2026_10_11) |
 | `make` | GNU Make 4.4.1 |
 | `binutils` | 2.46.1 |
 | `rustc` / `cargo` | 1.94.1 |
-| `cmake` | 4.5.0 (si lo necesitas: `pkgman install cmake`) |
+| `cmake` | 4.5.0 (if you need it: `pkgman install cmake`) |
 | `ninja` | 1.13.2 (`pkgman install ninja`) |
 | `python3` | 3.14.7 |
 | `pip` | 26.2.1 |
 
-Con esto se puede compilar Rust y C. Es lo que hace posible el resto de la guía.
+With that you can compile Rust and C. That is what makes the rest of this guide possible.

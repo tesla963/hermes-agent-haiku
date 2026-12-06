@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Lanzador supervisado del gateway de Hermes para Haiku.
+"""Supervised launcher for the Hermes gateway on Haiku.
 
-- Doble fork + setsid: sobrevive al cierre de la sesion SSH.
-- Espera a que haya red antes de arrancar (en el boot la red tarda).
-- Si el gateway termina, lo relanza a los 60 s (no hay systemd/launchd).
+- Double fork + setsid: survives the closing of the SSH session.
+- Waits for the network before starting (at boot the network takes a while).
+- If the gateway exits, it restarts it after 60 s (there is no systemd/launchd).
 """
 import os
 import socket
@@ -12,28 +12,28 @@ import time
 
 LOG = "/boot/home/.hermes/gateway.log"
 HERMES = "/boot/system/non-packaged/bin/hermes"
-WAIT_NET = 60          # intentos x 3 s = 180 s maximo
+NET_ATTEMPTS = 60      # attempts x 3 s = 180 s maximum
 RETRY = 60
 
 
 def log(msg):
     try:
         with open(LOG, "ab", buffering=0) as fh:
-            linea = "[lanzador %s] %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg)
-            fh.write(linea.encode())
+            line = "[launcher %s] %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg)
+            fh.write(line.encode())
     except OSError:
         pass
 
 
-def esperar_red():
-    for i in range(WAIT_NET):
+def wait_for_network():
+    for i in range(NET_ATTEMPTS):
         try:
             socket.create_connection(("api.telegram.org", 443), timeout=5).close()
-            log("red lista tras %d intento(s)" % (i + 1))
+            log("network ready after %d attempt(s)" % (i + 1))
             return True
         except OSError:
             time.sleep(3)
-    log("sin red tras %d s; arranco igual" % (WAIT_NET * 3))
+    log("no network after %d s; starting anyway" % (NET_ATTEMPTS * 3))
     return False
 
 
@@ -53,18 +53,18 @@ def main():
     os.dup2(log_fd, 1)
     os.dup2(log_fd, 2)
 
-    esperar_red()
+    wait_for_network()
 
     while True:
         pid = os.fork()
         if pid == 0:
             os.execv(HERMES, ["hermes", "gateway", "run", "--no-supervise"])
-            os._exit(127)          # solo si execv falla
+            os._exit(127)          # only if execv fails
         try:
             _, status = os.waitpid(pid, 0)
-            log("gateway termino (status=%s); reintento en %ds" % (status, RETRY))
+            log("gateway exited (status=%s); retrying in %ds" % (status, RETRY))
         except OSError as exc:
-            log("waitpid fallo: %s" % exc)
+            log("waitpid failed: %s" % exc)
         time.sleep(RETRY)
 
 

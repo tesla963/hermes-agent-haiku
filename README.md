@@ -1,140 +1,141 @@
-# Hermes Agent en Haiku OS
+# Hermes Agent on Haiku OS
 
-Guía real, paso a paso, de cómo se instaló **Hermes Agent** (Nous Research) en **Haiku OS**
-sin soporte oficial: qué compila, qué rompe, qué se parchó y cómo quedó corriendo solo al
-arrancar el sistema.
+A real, verified, step-by-step guide to installing **Hermes Agent** (Nous Research) on **Haiku OS**
+without official support: what compiles, what breaks, what had to be patched, and how it ends up
+running on its own when the machine boots.
 
-> **Estado: funciona.** Verificado el 2026-12-05 en hardware nativo (ThinkPad T480s), no en
-> una máquina virtual. `hermes --version` responde, `hermes chat` ejecuta turnos reales y el
-> gateway de Telegram arranca solo en cada boot.
+> **Status: it works.** Verified on 2026-12-05 on native hardware (ThinkPad T480s), not inside a
+> virtual machine. `hermes --version` answers, `hermes chat` runs real turns, and the Telegram
+> gateway starts by itself on every boot.
 
 ---
 
-## Resultado medido
+## Measured result
 
-| Dato | Valor |
+| Item | Value |
 |---|---|
-| Sistema | Haiku R1/beta6 `hrev59866+101`, `x86_64`, noviembre 2026 |
-| Equipo | ThinkPad T480s (i7-8650U, 16 GB RAM), SSD 238,5 GiB con BFS |
+| System | Haiku R1/beta6 `hrev59866+101`, `x86_64`, November 2026 |
+| Machine | ThinkPad T480s (i7-8650U, 16 GB RAM), 238.5 GiB SSD with BFS |
 | Hermes Agent | **v0.15.2** (`2026.5.29.2`) |
-| Python | 3.14.7 (el de HaikuPorts, sin pyenv ni venv) |
-| Ubicación | `/boot/system/non-packaged/bin/hermes` |
-| Compilador | `gcc 15.3.0`, `make 4.4.1`, `binutils 2.46.1` |
+| Python | 3.14.7 (the HaikuPorts build, no pyenv, no venv) |
+| Location | `/boot/system/non-packaged/bin/hermes` |
+| Compiler | `gcc 15.3.0`, `make 4.4.1`, `binutils 2.46.1` |
 | Rust | `rustc` / `cargo 1.94.1` |
 | OpenSSL | `openssl3 3.5.9` + `openssl3_devel 3.5.9` |
-| Dependencias | 22 paquetes Python puros + **3 compilaciones nativas** |
-| Gateway | corriendo como proceso propio, lanzado en `UserBootscript` |
+| Dependencies | 22 pure Python packages + **3 native builds** |
+| Gateway | running as its own process, started from `UserBootscript` |
 
 ---
 
-## Qué hay en este repositorio
+## What is in this repository
 
-| Archivo | Contenido |
+| File | Contents |
 |---|---|
-| [`docs/00-historia.md`](docs/00-historia.md) | Cronología: de la VM al T480s, con fechas y resultados |
-| [`docs/01-preparacion.md`](docs/01-preparacion.md) | Requisitos, red, SSH y comprobaciones previas |
-| [`docs/02-toolchain.md`](docs/02-toolchain.md) | Toolchain nativo: `pkgman`, gcc, Rust, `haiku_devel` |
-| [`docs/03-dependencias-nativas.md`](docs/03-dependencias-nativas.md) | `pydantic-core`, `psutil` y `cryptography` compilados en Haiku |
-| [`docs/04-instalar-hermes.md`](docs/04-instalar-hermes.md) | Instalación de `hermes-agent` y sus dependencias puras |
-| [`docs/05-gateway-al-arranque.md`](docs/05-gateway-al-arranque.md) | Gateway sin systemd ni launchd: doble fork + `UserBootscript` |
-| [`docs/06-trampas.md`](docs/06-trampas.md) | Las 14 trampas que costaron tiempo, con síntoma y arreglo |
-| [`docs/07-verificacion.md`](docs/07-verificacion.md) | Cómo comprobar que quedó bien de verdad |
-| [`scripts/lanzar_gateway.py`](scripts/lanzar_gateway.py) | Lanzador con doble fork, espera de red y reintento |
-| [`scripts/verificar.sh`](scripts/verificar.sh) | Chequeo de instalación de una pasada |
+| [`docs/00-history.md`](docs/00-history.md) | Timeline: from the VM to the T480s, with dates and results |
+| [`docs/01-preparation.md`](docs/01-preparation.md) | Requirements, network, SSH and pre-flight checks |
+| [`docs/02-toolchain.md`](docs/02-toolchain.md) | Native toolchain: `pkgman`, gcc, Rust, `haiku_devel` |
+| [`docs/03-native-dependencies.md`](docs/03-native-dependencies.md) | `pydantic-core`, `psutil` and `cryptography` built on Haiku |
+| [`docs/04-installing-hermes.md`](docs/04-installing-hermes.md) | Installing `hermes-agent` and its pure dependencies |
+| [`docs/05-gateway-at-boot.md`](docs/05-gateway-at-boot.md) | Gateway without systemd or launchd: double fork + `UserBootscript` |
+| [`docs/06-pitfalls.md`](docs/06-pitfalls.md) | The 18 traps that cost time, with symptom and fix |
+| [`docs/07-verification.md`](docs/07-verification.md) | How to prove it really works |
+| [`scripts/launch_gateway.py`](scripts/launch_gateway.py) | Launcher with double fork, network wait and restart loop |
+| [`scripts/verify.sh`](scripts/verify.sh) | One-shot installation check |
 
 ---
 
-## Camino corto
+## Quick path
 
-Si ya tienes Haiku con red y SSH, la secuencia completa es esta. Cada bloque está explicado
-en `docs/`; **no lo ejecutes a ciegas**: los detalles importan (sobre todo el orden de
-OpenSSL y el pin de `psutil`).
+If you already have Haiku with network and SSH, the whole sequence is below. Every block is
+explained under `docs/`; **do not run it blind**: the details matter (especially the OpenSSL
+ordering and the `psutil` pin).
 
 ```sh
-# 1. Toolchain nativo
+# 1. Native toolchain
 pkgman install -y rust_bin gcc make setuptools_python3.14 haiku_devel
-shutdown -r -q          # haiku_devel actualiza el paquete base: hace falta reiniciar
+shutdown -r -q          # haiku_devel updates the base package: a reboot is required
 
-# 2. pip (HaikuPorts no lo empaqueta)
+# 2. pip (HaikuPorts does not ship it)
 python3 -m ensurepip
 
-# 3. Las tres dependencias nativas (ver docs/03)
-pip3 install --root-user-action=ignore pydantic       # compila pydantic-core con maturin
-# psutil 6.0.0 + patchset de HaikuPorts (git apply)
-# cryptography con OPENSSL_DIR apuntando a un prefijo propio
+# 3. The three native dependencies (see docs/03)
+pip3 install --root-user-action=ignore pydantic       # builds pydantic-core with maturin
+# psutil 6.0.0 + HaikuPorts patchset (git apply)
+# cryptography with OPENSSL_DIR pointing at a private prefix
 
-# 4. Hermes y sus dependencias puras
+# 4. Hermes and its pure dependencies
 pip3 install --root-user-action=ignore --no-deps hermes-agent
 pip3 install --root-user-action=ignore openai==2.24.0 python-dotenv==1.2.2 fire==0.7.1 \
   "httpx[socks]==0.28.1" rich==14.3.3 tenacity==9.1.4 pyyaml==6.0.3 ruamel.yaml==0.18.17 \
   requests==2.33.0 jinja2==3.1.6 prompt_toolkit==3.0.52 croniter==6.0.0 "PyJWT[crypto]==2.12.1"
 
-# 5. Configuración mínima que Hermes exige en Haiku
+# 5. The minimal configuration Hermes needs on Haiku
 #    ~/.hermes/config.yaml
 #    security:
 #      allow_lazy_installs: false
 
-# 6. Verificar
+# 6. Verify
 hermes --version
 ```
 
 ---
 
-## Las cuatro murallas (resumen)
+## The four walls (summary)
 
-1. **`pydantic` no existe para Haiku.** Se compila: `pydantic-core` es Rust y arrastra
-   `maturin`. Tarda unos 10 minutos con 8 hilos. Funciona.
-2. **`psutil` rechaza Haiku por diseño.** Su `setup.py` aborta con
-   `platform haiku is not supported`. La versión 7.x además movió `_psutil_posix.c`, así que el
-   patchset de HaikuPorts no aplica. La ruta que funciona es **6.0.0 + patchset aplicado con
-   `git apply`** (en Haiku no existe `patch`).
-3. **`cryptography` necesita OpenSSL 3.** HaikuPorts instala por defecto headers **1.1.1w**, y
-   el paquete `pkgconfig` viene **vacío** (sin binario `pkg-config`), así que `openssl-sys` no
-   encuentra nada. Se resuelve con `openssl3_devel` y un prefijo falso con symlinks.
-4. **No hay supervisor de servicios.** `hermes gateway install` muere con
-   `unsupported_supervisor_platform`. Tampoco hay `setsid` ni `daemon`, y `nohup ... &` por SSH
-   muere cuando el `sshd` cierra la sesión. Se resuelve con un lanzador Python que hace
-   doble fork + `os.setsid()` y se llama desde `UserBootscript`.
-
----
-
-## Advertencias honestas
-
-- **No es una plataforma soportada por Nous Research.** Esto es trabajo de campo: si una
-  versión futura de Hermes cambia sus pins o sus importaciones, algo puede romperse.
-- **Se ignoraron dos pins del paquete.** `hermes-agent` pide `pydantic==2.13.4` y
-  `psutil==7.2.2`; se instalaron `pydantic 2.14.4` y `psutil 6.0.0` porque las versiones
-  fijadas no compilan en Haiku. Funciona, pero es una desviación consciente del `requirements`
-  oficial y así queda documentada.
-- **Sin GPU.** Haiku corre con `llvmpipe` (Mesa 22, OpenGL 4.5 por software). Hermes es un
-  agente de texto: no le afecta, pero cualquier cosa gráfica irá lenta.
-- **Instalación a nivel de sistema.** `pip` escribe en
-  `/boot/system/non-packaged/lib/python3.14/site-packages`. No hay venv en esta receta: un
-  `--upgrade` de Python de HaikuPorts puede dejarte los paquetes huérfanos.
-- **Los secretos nunca van al repositorio.** El token del bot y las API keys viven en
-  `/boot/home/.hermes/.env` con `chmod 600`.
+1. **`pydantic` does not exist for Haiku.** You build it: `pydantic-core` is Rust and drags in
+   `maturin`. It takes about 10 minutes on 8 threads. It works.
+2. **`psutil` refuses Haiku by design.** Its `setup.py` aborts with
+   `platform haiku is not supported`. Version 7.x also moved `_psutil_posix.c`, so the HaikuPorts
+   patchset no longer applies. The path that works is **6.0.0 + the patchset applied with
+   `git apply`** (Haiku has no `patch`).
+3. **`cryptography` needs OpenSSL 3.** HaikuPorts installs **1.1.1w** headers by default, and the
+   `pkgconfig` package ships **empty** (no `pkg-config` binary), so `openssl-sys` finds nothing.
+   Solved with `openssl3_devel` and a fake prefix built from symlinks.
+4. **There is no service supervisor.** `hermes gateway install` dies with
+   `unsupported_supervisor_platform`. There is also no `setsid` or `daemon`, and `nohup ... &`
+   over SSH dies when `sshd` closes the session. Solved with a small Python launcher that does a
+   double fork + `os.setsid()`, called from `UserBootscript`.
 
 ---
 
-## Cómo se trabajó
+## Honest warnings
 
-El proceso no fue lineal. La primera instalación se hizo dentro de una VM Haiku en QEMU sobre
-Apple Silicon (lenta, ~31×), y al ver que compilaba se movió al ThinkPad con Haiku nativo. Los
-detalles, incluidos los errores exactos y sus mensajes, están en
-[`docs/00-historia.md`](docs/00-historia.md) y [`docs/06-trampas.md`](docs/06-trampas.md).
-
-La documentación se escribió **después** de que todo funcionara, contrastando cada afirmación
-contra el sistema encendido (`uname -a`, `pip list`, `hermes --version`, `gateway status`), no
-contra lo que creíamos haber hecho.
+- **This is not a platform supported by Nous Research.** It is field work: if a future Hermes
+  release changes its pins or imports, something may break.
+- **Two package pins were ignored on purpose.** `hermes-agent` asks for `pydantic==2.13.4` and
+  `psutil==7.2.2`; this installation runs `pydantic 2.14.4` and `psutil 6.0.0` because the pinned
+  versions do not build on Haiku. It works, but it is a deliberate deviation from the official
+  `requirements`, and it is documented as such.
+- **No GPU.** Haiku runs on `llvmpipe` (Mesa 22, OpenGL 4.5 in software). Hermes is a text agent,
+  so it does not care, but anything graphical will be slow.
+- **System-wide installation.** `pip` writes to
+  `/boot/system/non-packaged/lib/python3.14/site-packages`. There is no venv in this recipe: a
+  Python upgrade from HaikuPorts can leave the packages orphaned.
+- **Secrets never belong in the repository.** The bot token and API keys live in
+  `/boot/home/.hermes/.env` with `chmod 600`.
 
 ---
 
-## Créditos y licencia
+## How this was done
 
-- [Hermes Agent](https://github.com/NousResearch/hermes-agent) es de **Nous Research**.
-- [Haiku OS](https://www.haiku-os.org/) es un sistema operativo libre, compatible con BeOS.
-- El texto y los scripts de este repositorio se publican bajo **MIT** (ver [`LICENSE`](LICENSE)).
-- Los parches de `psutil` pertenecen al proyecto **HaikuPorts** y conservan su licencia.
-  Los detalles de propiedad y atribución están en [`NOTICE.md`](NOTICE.md).
+The process was not linear. The first installation was done inside a Haiku VM under QEMU on Apple
+Silicon (slow, roughly 31×), and once it was clear that things compiled, the work moved to the
+ThinkPad with native Haiku. The details, including the exact errors and their messages, are in
+[`docs/00-history.md`](docs/00-history.md) and [`docs/06-pitfalls.md`](docs/06-pitfalls.md).
 
-Si te sirvió y quieres aportar una corrección, abre un *issue* con la salida real de tu equipo.
+The documentation was written **after** everything worked, checking every claim against the
+running system (`uname -a`, `pip list`, `hermes --version`, `gateway status`), not against what we
+believed we had done.
+
+---
+
+## Credits and license
+
+- [Hermes Agent](https://github.com/NousResearch/hermes-agent) is by **Nous Research**.
+- [Haiku OS](https://www.haiku-os.org/) is a free operating system, compatible with BeOS.
+- The text and scripts in this repository are released under **MIT** (see [`LICENSE`](LICENSE)).
+- The `psutil` patches belong to the **HaikuPorts** project and keep their license. Ownership and
+  attribution details are in [`NOTICE.md`](NOTICE.md).
+
+If this helped and you want to contribute a correction, open an *issue* with the real output from
+your machine.

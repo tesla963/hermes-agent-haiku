@@ -93,24 +93,31 @@ python3 -m ensurepip
 
 ---
 
-## 6. No hay `patch`, no hay `untar`
+## 6. No hay `patch`, no hay `untar`, no hay `pgrep` ni `pkill`
 
 **Síntoma**
 ```
 /bin/sh: patch: command not found
+/bin/sh: pgrep: command not found
 ```
 
-**Causa.** Haiku no incluye `patch(1)` ni `untar(1)`.
+**Causa.** Haiku no incluye `patch(1)`, `untar(1)`, `pgrep(1)` ni `pkill(1)`.
 
-**Arreglo.** Usa `git apply` para parches y `tar xzf` para tarballs. `git` sí viene
-instalado. Comprobado en el equipo:
+**Arreglo.** Usa `git apply` para parches, `tar xzf` para tarballs, y para procesos `ps` o
+`pidof`. Comprobado en el equipo:
 ```
 tar      /boot/system/bin/tar
 curl     /boot/system/bin/curl
 git      /boot/system/bin/git
+pidof    /boot/system/bin/pidof
 patch    NO
 untar    NO
+pgrep    NO
+pkill    NO
 ```
+
+Para matar por nombre, `pidof <programa>` (busca el binario, no la línea de comandos) o
+`ps | grep patron` y toma la segunda columna.
 
 ---
 

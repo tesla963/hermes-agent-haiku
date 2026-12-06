@@ -168,11 +168,18 @@ grep OPENSSL_VERSION_TEXT /boot/system/develop/headers/openssl/opensslv.h
 # # define OPENSSL_VERSION_TEXT "OpenSSL 3.5.9 29 Sep 2026"
 ```
 
-Si eso dice `1.1.1w`, instala el devel de la 3 **y quita el de la 1.1** para que no compitan:
+Si eso dice `1.1.1w`, hay que **quitar el devel de la 1.1 e instalar el de la 3**: ambos
+paquetes proveen `openssl_devel` y no pueden coexistir.
 
 ```sh
+pkgman uninstall openssl_devel
 pkgman install -y openssl3_devel
+grep OPENSSL_VERSION_TEXT /boot/system/develop/headers/openssl/opensslv.h
+# # define OPENSSL_VERSION_TEXT "OpenSSL 3.5.9 29 Sep 2026"
 ```
+
+El paquete **runtime** `openssl-1.1.1w` puede quedarse instalado; el que estorba es el de
+desarrollo.
 
 ### El prefijo falso
 

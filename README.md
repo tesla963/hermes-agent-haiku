@@ -134,6 +134,7 @@ contra lo que creíamos haber hecho.
 - [Hermes Agent](https://github.com/NousResearch/hermes-agent) es de **Nous Research**.
 - [Haiku OS](https://www.haiku-os.org/) es un sistema operativo libre, compatible con BeOS.
 - El texto y los scripts de este repositorio se publican bajo **MIT** (ver [`LICENSE`](LICENSE)).
-  Los parches de `psutil` pertenecen al proyecto **HaikuPorts** y conservan su licencia.
+- Los parches de `psutil` pertenecen al proyecto **HaikuPorts** y conservan su licencia.
+  Los detalles de propiedad y atribución están en [`NOTICE.md`](NOTICE.md).
 
 Si te sirvió y quieres aportar una corrección, abre un *issue* con la salida real de tu equipo.
